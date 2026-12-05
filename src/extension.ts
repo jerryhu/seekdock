@@ -85,6 +85,7 @@ import {
 	type RuntimeStatus,
 	type WebviewToHostMessage,
 } from './shared/rpc.ts';
+import type { SessionTokenUsage } from './shared/token-usage.ts';
 import type { WorkspaceFileDiff } from './shared/workspace-changes.ts';
 import {
 	buildWorkspaceOptions,
@@ -108,6 +109,9 @@ const DISABLED_SKILLS_STATE_KEY = 'seekdock.disabledSkills';
 
 /** Global-state key containing the user's interface language. */
 const LANGUAGE_STATE_KEY = 'seekdock.language';
+
+/** Global-state key controlling the composer's token meter. */
+const SHOW_TOKEN_USAGE_STATE_KEY = 'seekdock.showTokenUsage';
 
 /** One preset switch emits several durable events; read the final state once. */
 const STATE_REFRESH_DEBOUNCE_MS = 75;
@@ -164,9 +168,14 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 	private planModePending: boolean | undefined;
 	private planModeError: string | undefined;
 	private planModeRefreshTimer: NodeJS.Timeout | undefined;
+	private tokenUsage: SessionTokenUsage | undefined;
+	private tokenUsageRefreshTimer: NodeJS.Timeout | undefined;
+	/** Latest token-usage read; an older answer must not overwrite it. */
+	private tokenUsageSequence = 0;
 	private modelSelection: ModelSelection;
 	private modelSelectionError: string | undefined;
 	private language: Language;
+	private showTokenUsage: boolean;
 	private readonly defaultWorkspacePath: string;
 	private workspaceCwd: string;
 	private workspaceFolderPaths: readonly string[];
@@ -189,6 +198,8 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 		this.language = isLanguage(storedLanguage)
 			? storedLanguage
 			: detectLanguage(vscode.env.language);
+		const storedShowTokenUsage = globalState.get<unknown>(SHOW_TOKEN_USAGE_STATE_KEY);
+		this.showTokenUsage = typeof storedShowTokenUsage === 'boolean' ? storedShowTokenUsage : true;
 		// The composer follows the VS Code folders the user chose to open. With
 		// none open there is no project to anchor the agent to, so the user's home
 		// directory becomes the fallback workspace.
@@ -325,6 +336,13 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 		return this.language;
 	}
 
+	/** Persist the token-meter preference and refresh both Webviews. */
+	async setShowTokenUsage(enabled: boolean): Promise<void> {
+		await this.globalState.update(SHOW_TOKEN_USAGE_STATE_KEY, enabled);
+		this.showTokenUsage = enabled;
+		await this.postState();
+	}
+
 	/**
 	 * @returns the working directory and picker options; the diagnostics
 	 * command exposes it so integration tests can assert both stay aligned.
@@ -387,6 +405,10 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 			if (this.planModeRefreshTimer !== undefined) {
 				clearTimeout(this.planModeRefreshTimer);
 				this.planModeRefreshTimer = undefined;
+			}
+			if (this.tokenUsageRefreshTimer !== undefined) {
+				clearTimeout(this.tokenUsageRefreshTimer);
+				this.tokenUsageRefreshTimer = undefined;
 			}
 			try {
 				await this.runtimeTask?.catch(() => {});
@@ -501,6 +523,8 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 		this.cancelPendingInteractions();
 		this.activeSessionId = undefined;
 		this.resumeActiveSession = false;
+		this.tokenUsage = undefined;
+		this.tokenUsageSequence += 1;
 		this.permissionPending = undefined;
 		this.permissionCurrent = this.permissionCatalog?.defaultPreset;
 		this.permissionError = undefined;
@@ -520,6 +544,8 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 			const loaded = await this.getHistoryStore().load(message.sessionId, changesBySeq);
 			this.cancelPendingInteractions();
 			this.activeSessionId = loaded.sessionId;
+			this.tokenUsage = undefined;
+			this.tokenUsageSequence += 1;
 			this.resumeActiveSession = true;
 			this.permissionPending = undefined;
 			this.planModeActive = false;
@@ -536,6 +562,9 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 				messages: loaded.messages,
 			});
 			await this.postSessionHistory();
+			// The stored checkpoint answers immediately, so a reopened session
+			// shows its last known usage before the runtime resumes it.
+			void this.refreshTokenUsage();
 			const sessionCwd = loaded.cwd;
 			if (sessionCwd !== undefined
 				&& !sameWorkspacePath(sessionCwd, this.workspaceCwd)
@@ -996,6 +1025,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 			await this.postMessage({ type: 'busy', busy: false });
 			await this.postSettingsState();
 			await this.postSessionHistory();
+			await this.refreshTokenUsage();
 		}
 	}
 
@@ -1047,6 +1077,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 			}
 		}
 		await this.postPlanModeState();
+		void this.refreshTokenUsage();
 	}
 
 	private async prepareLoadedSession(sessionId: string): Promise<void> {
@@ -1065,6 +1096,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 		}
 		await this.refreshPermissionState();
 		await this.refreshPlanModeState();
+		void this.refreshTokenUsage();
 	}
 
 	/**
@@ -1691,6 +1723,50 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 		});
 	}
 
+	/**
+	 * Re-read the active session's token accounting.
+	 *
+	 * DSH owns the fold: a live session is served from its projection registry,
+	 * and a stored one from the persisted checkpoint, so a reopened conversation
+	 * shows its last known usage before the runtime resumes it.
+	 */
+	private async refreshTokenUsage(): Promise<void> {
+		const sessionId = this.activeSessionId;
+		if (!this.runtimeReady() || sessionId === undefined) {
+			return;
+		}
+		const sequence = ++this.tokenUsageSequence;
+		let usage: SessionTokenUsage | undefined;
+		try {
+			const runner = await this.getRunner();
+			usage = await runner.tokenUsage(sessionId);
+		} catch (error) {
+			console.warn('SeekDock: failed to read the session token usage', error);
+			return;
+		}
+		// A newer read or another session owns the pill by now.
+		if (sequence !== this.tokenUsageSequence || this.activeSessionId !== sessionId) {
+			return;
+		}
+		this.tokenUsage = usage;
+		await this.postTokenUsageState();
+	}
+
+	/** Coalesce the step settlements that each grow the token totals. */
+	private scheduleTokenUsageRefresh(): void {
+		this.tokenUsageRefreshTimer = scheduleRefresh(this.tokenUsageRefreshTimer, () => {
+			this.tokenUsageRefreshTimer = undefined;
+			void this.refreshTokenUsage();
+		});
+	}
+
+	private async postTokenUsageState(): Promise<void> {
+		await this.postMessage({
+			type: 'tokenUsage',
+			...(this.tokenUsage === undefined ? {} : { usage: this.tokenUsage }),
+		});
+	}
+
 	private async postModelSelectionState(): Promise<void> {
 		await this.postMessage({
 			type: 'modelSelectionState',
@@ -1781,6 +1857,9 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 					blocks: event.blocks,
 					...(event.interrupted === true ? { interrupted: true } : {}),
 				});
+				// Every settled step adds provider usage and moves the context
+				// pressure, so the meter follows the turn as it runs.
+				this.scheduleTokenUsageRefresh();
 				break;
 			case 'toolCallStart':
 				await batcher.flush();
@@ -2048,6 +2127,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 					}
 					await this.refreshPermissionState();
 					await this.refreshPlanModeState();
+					void this.refreshTokenUsage();
 					await this.postStateSafely();
 				}
 			} catch (error) {
@@ -2354,6 +2434,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 			runtimeStatus: this.runtimeStatus,
 			...(this.runtimeError === undefined ? {} : { runtimeError: this.runtimeError }),
 			language: this.language,
+			showTokenUsage: this.showTokenUsage,
 		};
 	}
 
@@ -2370,6 +2451,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 				? {}
 				: { runtimeError: settingsState.runtimeError }),
 			language: settingsState.language,
+			showTokenUsage: settingsState.showTokenUsage,
 			...(this.activeSessionId === undefined
 				? {}
 				: { activeSessionId: this.activeSessionId }),
@@ -2391,6 +2473,10 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 		if (this.runtimeReady()) {
 			await this.refreshPermissionState();
 			await this.refreshPlanModeState();
+			void this.refreshTokenUsage();
+		} else {
+			// DSH cannot answer yet; replay the reading the host already holds.
+			await this.postTokenUsageState();
 		}
 	}
 

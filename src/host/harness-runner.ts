@@ -10,6 +10,7 @@ import {
 	type ModelSelection,
 } from '../shared/model-selection.ts';
 import type { PermissionCatalog } from '../shared/rpc.ts';
+import { isSessionTokenUsage, type SessionTokenUsage } from '../shared/token-usage.ts';
 import { isRecord } from '../shared/value-validation.ts';
 import {
 	isWorkspaceChangesSummary,
@@ -35,6 +36,12 @@ const INITIALIZE_TIMEOUT_MS = 30_000;
  * client, so one retry boots a second process with a warm page cache.
  */
 const START_ATTEMPTS = 2;
+
+/** Connection attempts for a bridge that publishes its socket during boot. */
+const BRIDGE_CONNECT_ATTEMPTS = 3;
+
+/** Pause between those attempts, long enough for `listen()` to complete. */
+const BRIDGE_CONNECT_RETRY_MS = 150;
 
 interface HarnessRunnerOptions {
 	cwd: string;
@@ -108,6 +115,7 @@ export class HarnessRunner {
 	private readonly sessionTitleSocketPath = createRuntimeSocketPath('session-title');
 	private readonly planSocketPath = createRuntimeSocketPath('plan');
 	private readonly workspaceChangesSocketPath = createRuntimeSocketPath('workspace-changes');
+	private readonly tokenUsageSocketPath = createRuntimeSocketPath('token-usage');
 	private running = false;
 
 	constructor(private readonly options: HarnessRunnerOptions) { }
@@ -442,6 +450,33 @@ export class HarnessRunner {
 	}
 
 	/**
+	 * Read one session's token-meter projections.
+	 *
+	 * A live session is folded by DSH's projection registry; a stored one is
+	 * served from DSH's persisted checkpoint, which may trail the log but never
+	 * disagrees with it.
+	 *
+	 * @param sessionId - session whose usage is displayed.
+	 * @returns the reading, or undefined before any provider usage exists.
+	 */
+	async tokenUsage(sessionId: string): Promise<SessionTokenUsage | undefined> {
+		// The runtime publishes its plugin sockets while the profile loads, so
+		// the handshake can resolve before this one is listening. One short
+		// retry covers the case where the host reads usage right after `ready`.
+		for (let attempt = 1; ; attempt += 1) {
+			try {
+				const response = await this.tokenUsageRequest({ sessionId });
+				return response.ok ? response.usage : undefined;
+			} catch (error) {
+				if (attempt >= BRIDGE_CONNECT_ATTEMPTS || !isBridgeUnavailable(error)) {
+					throw error;
+				}
+				await delay(BRIDGE_CONNECT_RETRY_MS);
+			}
+		}
+	}
+
+	/**
 	 * Read one changed file's live turn-start/turn-end comparison.
 	 *
 	 * @param sessionId - session that appended the event.
@@ -553,6 +588,18 @@ export class HarnessRunner {
 		});
 	}
 
+	private async tokenUsageRequest(
+		payload: Record<string, unknown>,
+	): Promise<TokenUsageBridgeResponse> {
+		return this.requestBridge({
+			socketPath: this.tokenUsageSocketPath,
+			payload,
+			label: 'token-usage',
+			parse: parseTokenUsageResponse,
+			invalidResponseMessage: 'DeepSeek Harness returned an invalid token-usage response.',
+		});
+	}
+
 	private async requestBridge<T>(request: BridgeRequest<T>): Promise<T> {
 		// A bridge response is untrusted at this boundary. Parse it before any
 		// caller reads fields that TypeScript cannot verify at runtime.
@@ -602,6 +649,7 @@ export class HarnessRunner {
 				SEEKDOCK_PLAN_SOCKET: this.planSocketPath,
 				SEEKDOCK_SKILL_SOCKET: this.skillSocketPath,
 				SEEKDOCK_SESSION_TITLE_SOCKET: this.sessionTitleSocketPath,
+				SEEKDOCK_TOKEN_USAGE_SOCKET: this.tokenUsageSocketPath,
 				SEEKDOCK_WORKSPACE_CHANGES_SOCKET: this.workspaceChangesSocketPath,
 				SEEKDOCK_SYSTEM_PROMPT_PATH: this.options.systemPromptPath,
 				SEEKDOCK_USER_SKILL_DIR: join(agentsHome, 'skills'),
@@ -736,6 +784,16 @@ function isMissingSessionError(error: unknown): boolean {
 	return readErrorMessage(error).includes('not found');
 }
 
+/** @returns whether a bridge socket is not accepting connections yet. */
+function isBridgeUnavailable(error: unknown): boolean {
+	const code = (error as { code?: unknown } | undefined)?.code;
+	return code === 'ENOENT' || code === 'ECONNREFUSED';
+}
+
+function delay(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 function readErrorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
@@ -775,6 +833,13 @@ interface WorkspaceChangesBridgeResponse {
 	ok: boolean;
 	summary?: WorkspaceChangesSummary;
 	diff?: WorkspaceFileDiff;
+	code?: string;
+	message?: string;
+}
+
+interface TokenUsageBridgeResponse {
+	ok: boolean;
+	usage?: SessionTokenUsage;
 	code?: string;
 	message?: string;
 }
@@ -879,6 +944,32 @@ function parseWorkspaceChangesResponse(
 		ok: value.ok,
 		...(value.summary === undefined ? {} : { summary: value.summary }),
 		...(value.diff === undefined ? {} : { diff: value.diff }),
+		...(typeof value.code === 'string' ? { code: value.code } : {}),
+		...(typeof value.message === 'string' ? { message: value.message } : {}),
+	};
+}
+
+function parseTokenUsageResponse(value: unknown): TokenUsageBridgeResponse | undefined {
+	if (!isRecord(value) || typeof value.ok !== 'boolean') {
+		return undefined;
+	}
+	if (value.ok) {
+		// The bridge flattens the projection values; rebuilding the reading here
+		// keeps one validated shape for both the live and the cached source.
+		const usage: unknown = {
+			totals: value.totals,
+			...(value.pressureTokens === undefined ? {} : { pressureTokens: value.pressureTokens }),
+			...(value.projectedTokens === undefined ? {} : { projectedTokens: value.projectedTokens }),
+			...(value.contextWindow === undefined ? {} : { contextWindow: value.contextWindow }),
+			...(value.breakdown === undefined ? {} : { breakdown: value.breakdown }),
+		};
+		if (!isSessionTokenUsage(usage)) {
+			return undefined;
+		}
+		return { ok: true, usage };
+	}
+	return {
+		ok: false,
 		...(typeof value.code === 'string' ? { code: value.code } : {}),
 		...(typeof value.message === 'string' ? { message: value.message } : {}),
 	};

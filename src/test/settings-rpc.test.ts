@@ -24,6 +24,11 @@ suite('Settings RPC contract', () => {
 			language: 'ja',
 		}));
 		assert.ok(isSettingsToHostMessage({
+			type: 'setShowTokenUsage',
+			requestId: 'token-usage-1',
+			enabled: false,
+		}));
+		assert.ok(isSettingsToHostMessage({
 			type: 'saveMcpServer',
 			requestId: 'mcp-1',
 			previousServerName: 'old',
@@ -66,6 +71,11 @@ suite('Settings RPC contract', () => {
 			name: 'pdf',
 			enabled: 'no',
 		}));
+		assert.ok(!isSettingsToHostMessage({
+			type: 'setShowTokenUsage',
+			requestId: 'token-usage-1',
+			enabled: 'no',
+		}));
 		assert.ok(!isSettingsToHostMessage({ type: 'saveApiKey', requestId: '', apiKey: '' }));
 		assert.ok(!isSettingsToHostMessage({ type: 'unknown' }));
 	});
@@ -80,6 +90,7 @@ suite('Settings RPC contract', () => {
 				systemPromptIsDefault: true,
 				runtimeStatus: 'ready',
 				language: 'zh-cn',
+				showTokenUsage: true,
 			},
 		}));
 		assert.ok(!isHostToSettingsMessage({
@@ -91,12 +102,30 @@ suite('Settings RPC contract', () => {
 				systemPromptIsDefault: true,
 				runtimeStatus: 'ready',
 				language: 'it',
+				showTokenUsage: true,
+			},
+		}));
+		// The preference is required so a panel never guesses the meter's state.
+		assert.ok(!isHostToSettingsMessage({
+			type: 'state',
+			state: {
+				hasApiKey: true,
+				busy: false,
+				systemPrompt: 'You are SeekDock.',
+				systemPromptIsDefault: true,
+				runtimeStatus: 'ready',
+				language: 'en',
 			},
 		}));
 		assert.ok(isHostToSettingsMessage({
 			type: 'saved',
 			requestId: 'skill-1',
 			kind: 'skill',
+		}));
+		assert.ok(isHostToSettingsMessage({
+			type: 'saved',
+			requestId: 'token-usage-1',
+			kind: 'tokenUsage',
 		}));
 		assert.ok(isHostToSettingsMessage({
 			type: 'skillCatalog',

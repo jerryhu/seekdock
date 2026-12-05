@@ -58,5 +58,7 @@
       name: ./seekdock-session-title-bridge.mjs
     - id: seekdock-workspace-changes
       name: ./seekdock-workspace-changes.mjs
+    - id: seekdock-token-usage
+      name: ./seekdock-token-usage.mjs
     - id: seekdock-approval-bridge
       name: ./seekdock-approval-bridge.mjs

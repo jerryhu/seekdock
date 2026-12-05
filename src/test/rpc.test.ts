@@ -224,6 +224,7 @@ suite('RPC contract', () => {
 			activeSessionId: 'seekdock-session',
 			modelSelection: { model: 'deepseek-flash', reasoningEffort: 'low' },
 			language: 'zh-cn',
+			showTokenUsage: true,
 		}));
 		assert.ok(isHostToWebviewMessage({
 			type: 'state',
@@ -235,6 +236,7 @@ suite('RPC contract', () => {
 			runtimeError: 'failed to start',
 			modelSelection: { model: 'deepseek-v4-pro', reasoningEffort: 'max' },
 			language: 'en',
+			showTokenUsage: false,
 		}));
 		assert.ok(!isHostToWebviewMessage({
 			type: 'state',
@@ -245,6 +247,18 @@ suite('RPC contract', () => {
 			runtimeStatus: 'ready',
 			modelSelection: { model: 'deepseek-flash', reasoningEffort: 'low' },
 			language: 'it',
+			showTokenUsage: true,
+		}));
+		assert.ok(!isHostToWebviewMessage({
+			type: 'state',
+			hasApiKey: true,
+			busy: false,
+			systemPrompt: 'You are SeekDock.',
+			systemPromptIsDefault: true,
+			runtimeStatus: 'ready',
+			modelSelection: { model: 'deepseek-flash', reasoningEffort: 'low' },
+			language: 'en',
+			showTokenUsage: 'yes',
 		}));
 		assert.ok(isHostToWebviewMessage({
 			type: 'systemPromptSaved',
@@ -659,6 +673,36 @@ suite('RPC contract', () => {
 			type: 'workspaceChanges',
 			requestId: 'request-1',
 			changes: { ...changes, total: 0 },
+		}));
+	});
+
+	test('validates host-side token usage readings', () => {
+		const usage = {
+			totals: {
+				uncachedInputTokens: 110_041,
+				cacheReadTokens: 8_006_272,
+				cacheWriteTokens: 0,
+				outputTokens: 86_828,
+			},
+			pressureTokens: 189_000,
+			projectedTokens: 190_000,
+			contextWindow: 1_000_000,
+			breakdown: { systemTokens: 2_000, toolsTokens: 7_100, messageTokens: 163_000 },
+		};
+		assert.ok(isHostToWebviewMessage({ type: 'tokenUsage', usage }));
+		assert.ok(isHostToWebviewMessage({ type: 'tokenUsage' }));
+		assert.ok(isHostToWebviewMessage({ type: 'tokenUsage', usage: { totals: usage.totals } }));
+		assert.ok(!isHostToWebviewMessage({
+			type: 'tokenUsage',
+			usage: { ...usage, contextWindow: 0 },
+		}));
+		assert.ok(!isHostToWebviewMessage({
+			type: 'tokenUsage',
+			usage: { ...usage, projectedTokens: -1 },
+		}));
+		assert.ok(!isHostToWebviewMessage({
+			type: 'tokenUsage',
+			usage: { totals: { ...usage.totals, outputTokens: 1.5 } },
 		}));
 	});
 

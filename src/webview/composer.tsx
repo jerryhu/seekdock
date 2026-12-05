@@ -22,11 +22,13 @@ import { buildPromptWithFiles } from '../shared/composer-files.ts';
 import { composerDecisions } from '../shared/composer-availability.ts';
 import type { ComposerFile, PermissionCatalog, RuntimeStatus } from '../shared/rpc.ts';
 import type { ModelSelection } from '../shared/model-selection.ts';
+import type { SessionTokenUsage } from '../shared/token-usage.ts';
 import type { WorkspaceOption } from '../shared/workspaces.ts';
 import { ComposerAddMenu } from './composer-add-menu.tsx';
 import { useI18n } from './i18n-context.tsx';
 import { ModelPicker } from './model-picker.tsx';
 import { PermissionPicker } from './permission-picker.tsx';
+import { TokenUsageBar } from './token-usage.tsx';
 import type { VsCodeApi } from './vscode-api.ts';
 import { WorkspacePicker } from './workspace-picker.tsx';
 
@@ -63,6 +65,10 @@ interface ComposerProps {
 	modelSelectionError?: string;
 	settingModelSelection: boolean;
 	onSelectModelSelection: (selection: ModelSelection) => void;
+	/** Token accounting of the active session, shown below the input box. */
+	tokenUsage?: SessionTokenUsage;
+	/** User preference hiding the token meter without discarding the reading. */
+	showTokenUsage: boolean;
 	workspaceOptions: readonly WorkspaceOption[];
 	workspaceCurrentId: string;
 	/** A conversation already owns the runtime; its directory is fixed. */
@@ -117,6 +123,8 @@ export function Composer({
 	modelSelectionError,
 	settingModelSelection,
 	onSelectModelSelection,
+	tokenUsage,
+	showTokenUsage,
 	workspaceOptions,
 	workspaceCurrentId,
 	workspaceLocked,
@@ -575,6 +583,7 @@ export function Composer({
 			{workspaceError === undefined
 				? null
 				: <div className="composer-notice" role="alert">{workspaceError}</div>}
+			{showTokenUsage ? <TokenUsageBar usage={tokenUsage} /> : null}
 		</form>
 	);
 }

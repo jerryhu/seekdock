@@ -30,6 +30,7 @@ export interface SettingsHost {
 	getSettingsState(): Promise<SettingsState>;
 	getLanguage(): Language;
 	setLanguage(language: Language): Promise<void>;
+	setShowTokenUsage(enabled: boolean): Promise<void>;
 	setApiKey(apiKey: string): Promise<void>;
 	saveSystemPrompt(prompt: string): Promise<void>;
 	resetSystemPrompt(): Promise<void>;
@@ -200,6 +201,13 @@ export class SettingsWebviewPanel implements vscode.Disposable {
 					requestId: message.requestId,
 					action: () => this.host.setLanguage(message.language),
 					onSuccess: () => this.postSaved(message.requestId, 'language'),
+				});
+				break;
+			case 'setShowTokenUsage':
+				await this.runAction({
+					requestId: message.requestId,
+					action: () => this.host.setShowTokenUsage(message.enabled),
+					onSuccess: () => this.postSaved(message.requestId, 'tokenUsage'),
 				});
 				break;
 			case 'requestMcpServers':

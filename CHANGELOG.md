@@ -1,6 +1,10 @@
 # Change Log
 
 
+## Unreleased
+#### New feature
+- Token usage meter below the composer with cache-hit share and context occupancy, plus a settings toggle to show or hide it
+
 ## 0.2.0 (2026-11-10)
 #### New feature
 - Working-directory picker above the composer

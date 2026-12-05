@@ -31,6 +31,7 @@ import {
 	type ModelSelection,
 } from '../shared/model-selection.ts';
 import type { ComposerSkill } from '../shared/composer-skills.ts';
+import type { SessionTokenUsage } from '../shared/token-usage.ts';
 import type { WorkspaceOption } from '../shared/workspaces.ts';
 import {
 	createTranslator,
@@ -92,11 +93,13 @@ interface UiState {
 	modelSelection: ModelSelection;
 	modelSelectionError?: string;
 	settingModelSelection: boolean;
+	tokenUsage?: SessionTokenUsage;
 	workspaceOptions: readonly WorkspaceOption[];
 	workspaceCurrentId: string;
 	workspacePendingId?: string;
 	workspaceError?: string;
 	language: Language;
+	showTokenUsage: boolean;
 }
 
 /** Root chat Webview that coordinates host state, history, and the composer. */
@@ -148,6 +151,7 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 		workspaceOptions: [],
 		workspaceCurrentId: '',
 		language: detectInitialLanguage(),
+		showTokenUsage: true,
 	});
 	const [focusToken, setFocusToken] = useState(0);
 	const [activeRequestId, setActiveRequestId] = useState<string>();
@@ -203,6 +207,7 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 					systemPromptIsDefault: message.systemPromptIsDefault,
 					modelSelection: message.modelSelection,
 					language: message.language,
+					showTokenUsage: message.showTokenUsage,
 				}));
 				setHistory(current => ({
 					...current,
@@ -291,6 +296,7 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 					// discard text the user has not sent yet.
 					setUi(current => ({
 						...current,
+						tokenUsage: undefined,
 						permissionPending: undefined,
 						permissionCurrent: current.permissionCatalog?.defaultPreset,
 						permissionError: undefined,
@@ -408,6 +414,9 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 					};
 				});
 				break;
+			case 'tokenUsage':
+				setUi(current => ({ ...current, tokenUsage: message.usage }));
+				break;
 			case 'workspaceFileDiff': {
 				const pending = pendingWorkspaceDiffs.current.get(message.requestId);
 				if (pending !== undefined) {
@@ -463,6 +472,7 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 				}));
 				setUi(current => ({
 					...current,
+					tokenUsage: undefined,
 					permissionPending: undefined,
 					permissionCurrent: current.permissionCatalog?.defaultPreset,
 					permissionError: undefined,
@@ -1003,6 +1013,8 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 					: { modelSelectionError: ui.modelSelectionError })}
 				settingModelSelection={ui.settingModelSelection}
 				onSelectModelSelection={selectModelSelection}
+				tokenUsage={ui.tokenUsage}
+				showTokenUsage={ui.showTokenUsage}
 				workspaceOptions={ui.workspaceOptions}
 				workspaceCurrentId={ui.workspaceCurrentId}
 				workspaceLocked={workspaceLocked}

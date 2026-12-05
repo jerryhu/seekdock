@@ -24,6 +24,8 @@ export interface SettingsState {
 	runtimeStatus: RuntimeStatus;
 	runtimeError?: string;
 	language: Language;
+	/** Whether the chat composer shows the token meter below the input box. */
+	showTokenUsage: boolean;
 }
 
 /** One skill row shown by the settings panel. */
@@ -51,6 +53,7 @@ export type SettingsSaveKind =
 	| 'skill'
 	| 'openSkill'
 	| 'language'
+	| 'tokenUsage'
 	| 'mcpServer'
 	| 'mcpServerToggle'
 	| 'mcpServerDelete'
@@ -66,6 +69,7 @@ export type SettingsToHostMessage =
 	| { type: 'setSkillEnabled'; requestId: string; name: string; enabled: boolean }
 	| { type: 'openSkill'; requestId: string; name: string }
 	| { type: 'setLanguage'; requestId: string; language: Language }
+	| { type: 'setShowTokenUsage'; requestId: string; enabled: boolean }
 	| { type: 'requestMcpServers'; requestId: string }
 	| {
 		type: 'saveMcpServer';
@@ -139,6 +143,8 @@ export function isSettingsToHostMessage(value: unknown): value is SettingsToHost
 			return isNonEmptyString(value.requestId) && isNonEmptyString(value.name);
 		case 'setLanguage':
 			return isNonEmptyString(value.requestId) && isLanguage(value.language);
+		case 'setShowTokenUsage':
+			return isNonEmptyString(value.requestId) && typeof value.enabled === 'boolean';
 		case 'saveMcpServer':
 			return isNonEmptyString(value.requestId)
 				&& isMcpServerShape(value.server)
@@ -179,6 +185,7 @@ export function isHostToSettingsMessage(value: unknown): value is HostToSettings
 					|| value.kind === 'skill'
 					|| value.kind === 'openSkill'
 					|| value.kind === 'language'
+					|| value.kind === 'tokenUsage'
 					|| value.kind === 'mcpServer'
 					|| value.kind === 'mcpServerToggle'
 					|| value.kind === 'mcpServerDelete'
@@ -214,6 +221,7 @@ function isSettingsState(value: unknown): value is SettingsState {
 		&& typeof value.systemPromptIsDefault === 'boolean'
 		&& isRuntimeStatus(value.runtimeStatus)
 		&& isLanguage(value.language)
+		&& typeof value.showTokenUsage === 'boolean'
 		&& (value.runtimeError === undefined || typeof value.runtimeError === 'string');
 }
 

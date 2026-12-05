@@ -16,6 +16,7 @@ import {
 	type WorkspaceChangeSet,
 	type WorkspaceFileDiff,
 } from './workspace-changes.ts';
+import { isSessionTokenUsage, type SessionTokenUsage } from './token-usage.ts';
 import {
 	isWorkspaceSelectionState,
 	type WorkspaceOption,
@@ -233,6 +234,8 @@ export type HostToWebviewMessage =
 		activeSessionId?: string;
 		modelSelection: ModelSelection;
 		language: Language;
+		/** Whether the composer shows the token meter below the input box. */
+		showTokenUsage: boolean;
 	}
 	| { type: 'busy'; busy: boolean }
 	| { type: 'apiKeyError'; message: string }
@@ -345,6 +348,11 @@ export type HostToWebviewMessage =
 		changes: WorkspaceChangeSet;
 	}
 	| {
+		/** Token accounting for the active session; absent once no session reports it. */
+		type: 'tokenUsage';
+		usage?: SessionTokenUsage;
+	}
+	| {
 		type: 'workspaceFileDiff';
 		requestId: string;
 		diff: WorkspaceFileDiff | null;
@@ -449,7 +457,8 @@ export function isHostToWebviewMessage(value: unknown): value is HostToWebviewMe
 				&& (value.runtimeError === undefined || typeof value.runtimeError === 'string')
 				&& (value.activeSessionId === undefined || isNonEmptyString(value.activeSessionId))
 				&& isModelSelection(value.modelSelection)
-				&& isLanguage(value.language);
+				&& isLanguage(value.language)
+				&& typeof value.showTokenUsage === 'boolean';
 		case 'busy':
 			return typeof value.busy === 'boolean';
 		case 'apiKeyError':
@@ -557,6 +566,8 @@ export function isHostToWebviewMessage(value: unknown): value is HostToWebviewMe
 		case 'workspaceChanges':
 			return isNonEmptyString(value.requestId)
 				&& isWorkspaceChangeSet(value.changes);
+		case 'tokenUsage':
+			return value.usage === undefined || isSessionTokenUsage(value.usage);
 		case 'workspaceFileDiff':
 			return isNonEmptyString(value.requestId)
 				&& (value.diff === null || isWorkspaceFileDiff(value.diff));

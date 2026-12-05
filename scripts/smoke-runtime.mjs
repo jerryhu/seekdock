@@ -251,6 +251,7 @@ const planSocketPath = runtimeSocketPath('plan');
 const skillSocketPath = runtimeSocketPath('skill');
 const sessionTitleSocketPath = runtimeSocketPath('session-title');
 const workspaceChangesSocketPath = runtimeSocketPath('workspace-changes');
+const tokenUsageSocketPath = runtimeSocketPath('token-usage');
 const approvalSocketPath = runtimeSocketPath('approval');
 const planReviewSocketPath = runtimeSocketPath('plan-review');
 const userAgentsHome = join(temporaryRoot, 'home', '.agents');
@@ -329,6 +330,7 @@ const makeHarness = () => new DeepSeekHarness({
 			SEEKDOCK_SKILL_SOCKET: skillSocketPath,
 			SEEKDOCK_SESSION_TITLE_SOCKET: sessionTitleSocketPath,
 			SEEKDOCK_WORKSPACE_CHANGES_SOCKET: workspaceChangesSocketPath,
+			SEEKDOCK_TOKEN_USAGE_SOCKET: tokenUsageSocketPath,
 		SEEKDOCK_DSH_RUNTIME: process.env.SEEKDOCK_RUNTIME_SMOKE_PATH ?? resolve(
 			root,
 			'resources',
@@ -384,6 +386,19 @@ try {
 		throw new Error(`The packaged runtime did not generate a first-prompt session title: ${JSON.stringify(generatedTitle)}`);
 	}
 	console.log('Session title smoke: first-prompt model title generated.');
+	const liveTokenUsage = await controlRequest(tokenUsageSocketPath, { sessionId });
+	if (liveTokenUsage?.ok !== true
+		|| liveTokenUsage.totals?.outputTokens !== 2
+		|| liveTokenUsage.totals.uncachedInputTokens !== 3
+		|| liveTokenUsage.totals.cacheReadTokens !== 0) {
+		throw new Error(`The packaged runtime did not report live token usage: ${JSON.stringify(liveTokenUsage)}`);
+	}
+	if (liveTokenUsage.projectedTokens === undefined
+		|| liveTokenUsage.contextWindow === undefined
+		|| liveTokenUsage.breakdown === undefined) {
+		throw new Error(`The runtime did not report context pressure or composition: ${JSON.stringify(liveTokenUsage)}`);
+	}
+	console.log('Token usage smoke: live provider usage and context pressure verified.');
 	const liveFrames = notifications
 		.filter(notification => notification.method === 'seekdock/assistant-stream')
 		.map(notification => notification.params.frame);
@@ -533,6 +548,14 @@ try {
 	await harness.close();
 	harness = makeHarness();
 	await harness.start();
+	// A restarted runtime holds no live session yet, so this reads DSH's
+	// persisted projection checkpoint — the path a reopened conversation uses
+	// before the runtime resumes it.
+	const cachedTokenUsage = await connectOnceReady(tokenUsageSocketPath, { sessionId });
+	if (cachedTokenUsage?.ok !== true || cachedTokenUsage.totals?.outputTokens !== 2) {
+		throw new Error(`The runtime did not serve the stored token usage: ${JSON.stringify(cachedTokenUsage)}`);
+	}
+	console.log('Token usage smoke: persisted checkpoint read verified.');
 	await harness.resumeSession(sessionId);
 	const resumed = await harness.run('Follow up', { sessionId });
 	if (resumed.finalResponse !== '[mock-answer]') {
@@ -715,4 +738,28 @@ function withTimeout(promise, timeoutMs, label) {
 			}, timeoutMs);
 		}),
 	]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Retry a control request until its socket exists. A runtime publishes its
+ * plugin sockets while the profile loads, so the handshake can resolve before
+ * `listen()` has completed.
+ * @param socketPath - control socket to connect to.
+ * @param payload - one request frame.
+ * @returns the parsed response of the first attempt that connected.
+ */
+async function connectOnceReady(socketPath, payload) {
+	let lastError;
+	for (let attempt = 0; attempt < 40; attempt += 1) {
+		try {
+			return await controlRequest(socketPath, payload);
+		} catch (error) {
+			if (error?.code !== 'ENOENT' && error?.code !== 'ECONNREFUSED') {
+				throw error;
+			}
+			lastError = error;
+		}
+		await new Promise(resolve => setTimeout(resolve, 250));
+	}
+	throw lastError;
 }

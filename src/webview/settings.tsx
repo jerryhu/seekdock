@@ -44,7 +44,13 @@ type SettingsTab = 'general' | 'personalization' | 'mcp' | 'skills';
 type PromptSaveOperation = 'save' | 'reset';
 
 interface PendingOperation {
-	kind: 'apiKey' | 'prompt' | 'skills' | 'skillToggle' | 'openSkill' | 'language';
+	kind: 'apiKey'
+		| 'prompt'
+		| 'skills'
+		| 'skillToggle'
+		| 'openSkill'
+		| 'language'
+		| 'tokenUsage';
 	skillName?: string;
 	previousLanguage?: Language;
 }
@@ -61,6 +67,8 @@ interface UiState extends Omit<SettingsState, 'language'> {
 	skillsLoading: boolean;
 	skillError?: string;
 	updatingSkill?: string;
+	/** Failure of the token-meter toggle, which has no optimistic state of its own. */
+	tokenUsageError?: string;
 }
 
 const INITIAL_STATE: UiState = {
@@ -70,6 +78,7 @@ const INITIAL_STATE: UiState = {
 	systemPrompt: '',
 	systemPromptIsDefault: true,
 	runtimeStatus: 'idle',
+	showTokenUsage: true,
 	savingKey: false,
 	skills: [],
 	skillsLoading: false,
@@ -211,6 +220,11 @@ export function SettingsApp({ vscode }: { vscode: SettingsVsCodeApi }): JSX.Elem
 		if (kind === 'language' || operation?.kind === 'language') {
 			return;
 		}
+		// The host republishes the committed preference with its next state message.
+		if (kind === 'tokenUsage' || operation?.kind === 'tokenUsage') {
+			setUi(current => ({ ...current, tokenUsageError: undefined }));
+			return;
+		}
 		setUi(current => ({
 			...current,
 			savingPrompt: undefined,
@@ -262,6 +276,10 @@ export function SettingsApp({ vscode }: { vscode: SettingsVsCodeApi }): JSX.Elem
 			if (operation.previousLanguage !== undefined) {
 				setLanguage(operation.previousLanguage);
 			}
+			return;
+		}
+		if (operation?.kind === 'tokenUsage') {
+			setUi(current => ({ ...current, tokenUsageError: message }));
 			return;
 		}
 		skillsRequested.current = false;
@@ -377,6 +395,22 @@ export function SettingsApp({ vscode }: { vscode: SettingsVsCodeApi }): JSX.Elem
 		vscode.postMessage({ type: 'setLanguage', requestId, language: value });
 	};
 
+	const toggleTokenUsage = (): void => {
+		// The switch mirrors the committed preference, so a second click before the
+		// host republishes it would send the same value again.
+		if ([...pending.current.values()].some(operation => operation.kind === 'tokenUsage')) {
+			return;
+		}
+		const requestId = crypto.randomUUID();
+		pending.current.set(requestId, { kind: 'tokenUsage' });
+		setUi(current => ({ ...current, tokenUsageError: undefined }));
+		vscode.postMessage({
+			type: 'setShowTokenUsage',
+			requestId,
+			enabled: !ui.showTokenUsage,
+		});
+	};
+
 	const keyDisabled = ui.busy
 		|| ui.runtimeStatus === 'initializing'
 		|| ui.savingKey;
@@ -490,6 +524,33 @@ export function SettingsApp({ vscode }: { vscode: SettingsVsCodeApi }): JSX.Elem
 											</option>
 										))}
 									</select>
+								</section>
+
+								<section className="settings-panel-section" aria-labelledby="token-usage-heading">
+									<div className="settings-panel-section-copy settings-panel-section-copy-inline">
+										<div>
+											<h2 id="token-usage-heading">{t('tokenUsageSetting')}</h2>
+											<p id="token-usage-description">
+												{t('tokenUsageSettingDescription')}
+											</p>
+										</div>
+										<button
+											type="button"
+											role="switch"
+											className="settings-panel-switch"
+											aria-checked={ui.showTokenUsage}
+											aria-labelledby="token-usage-heading"
+											aria-describedby="token-usage-description"
+											onClick={toggleTokenUsage}
+										>
+											<span>
+												{ui.showTokenUsage ? <Check size={11} /> : null}
+											</span>
+										</button>
+									</div>
+									{ui.tokenUsageError !== undefined
+										? <p className="key-error" role="alert">{ui.tokenUsageError}</p>
+										: null}
 								</section>
 
 								<section className="settings-panel-section" aria-labelledby="api-key-heading">

@@ -245,6 +245,8 @@ export const zhCn = {
 	hostAddFileDialogTitle: '添加文件',
 	hostAddFileDialogButton: '添加',
 	hostInvalidModel: '该模型或推理等级当前不可用。',
+	todoCommandStale: '该行已不再包含 TODO 注释，请重新点击操作。',
+	todoCommandSaveFailed: 'SeekDock 无法保存 {file}，已取消该 TODO 请求。',
 	hostBusyModel: '当前回答结束后才能切换模型。',
 	hostBusyWorkspace: '当前回答结束后才能切换工作目录。',
 	hostWorkspaceSessionActive: '只能在新会话中切换工作目录。',

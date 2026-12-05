@@ -245,6 +245,8 @@ export const fr = {
 	hostAddFileDialogTitle: 'Ajouter des fichiers',
 	hostAddFileDialogButton: 'Ajouter',
 	hostInvalidModel: 'Ce modèle ou effort de raisonnement n’est pas disponible actuellement.',
+	todoCommandStale: 'Cette ligne ne contient plus de commentaire TODO. Cliquez à nouveau sur l’action.',
+	todoCommandSaveFailed: 'SeekDock n’a pas pu enregistrer {file}, la demande TODO a donc été annulée.',
 	hostBusyModel: 'Terminez la réponse en cours avant de changer de modèle.',
 	hostBusyWorkspace: 'Terminez la réponse en cours avant de changer de répertoire de travail.',
 	hostWorkspaceSessionActive: 'Le répertoire de travail ne peut être modifié que dans une nouvelle session.',

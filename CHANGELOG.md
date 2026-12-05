@@ -4,6 +4,7 @@
 ## Unreleased
 #### New feature
 - Token usage meter below the composer with cache-hit share and context occupancy, plus a settings toggle to show or hide it
+- `// TODO` comments offer an "Implement with DeepSeek via SeekDock" action that opens the chat and submits a ready-made prompt; `seekdock.todo.enabled` turns it off
 
 ## 0.2.0 (2026-11-10)
 #### New feature

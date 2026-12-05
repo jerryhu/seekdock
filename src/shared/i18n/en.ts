@@ -243,6 +243,8 @@ export const en = {
 	hostAddFileDialogTitle: 'Add files',
 	hostAddFileDialogButton: 'Add',
 	hostInvalidModel: 'That model or reasoning effort is currently unavailable.',
+	todoCommandStale: 'That line no longer holds a TODO comment. Click the action again.',
+	todoCommandSaveFailed: 'SeekDock could not save {file}, so the TODO request was cancelled.',
 	hostBusyModel: 'Finish the current response before changing the model.',
 	hostBusyWorkspace: 'Finish the current response before switching the working directory.',
 	hostWorkspaceSessionActive: 'The working directory can only be changed in a new session.',

@@ -245,6 +245,8 @@ export const ru = {
 	hostAddFileDialogTitle: 'Добавить файлы',
 	hostAddFileDialogButton: 'Добавить',
 	hostInvalidModel: 'Эта модель или уровень рассуждений сейчас недоступны.',
+	todoCommandStale: 'В этой строке больше нет комментария TODO. Нажмите действие ещё раз.',
+	todoCommandSaveFailed: 'SeekDock не удалось сохранить {file}, поэтому запрос по TODO отменён.',
 	hostBusyModel: 'Завершите текущий ответ, прежде чем менять модель.',
 	hostBusyWorkspace: 'Завершите текущий ответ, прежде чем менять рабочий каталог.',
 	hostWorkspaceSessionActive: 'Рабочий каталог можно изменить только в новом сеансе.',

@@ -245,6 +245,8 @@ export const ja = {
 	hostAddFileDialogTitle: 'ファイルを追加',
 	hostAddFileDialogButton: '追加',
 	hostInvalidModel: 'そのモデルまたは推論レベルは現在利用できません。',
+	todoCommandStale: 'この行には TODO コメントがありません。アクションをもう一度クリックしてください。',
+	todoCommandSaveFailed: '{file} を保存できなかったため、TODO のリクエストを中止しました。',
 	hostBusyModel: '現在の回答が終了してからモデルを変更してください。',
 	hostBusyWorkspace: '現在の回答が終了してから作業ディレクトリを変更してください。',
 	hostWorkspaceSessionActive: '作業ディレクトリは新しいセッションでのみ変更できます。',

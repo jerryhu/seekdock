@@ -11,6 +11,7 @@ SeekDock is a DeepSeek Harness AI coding assistant that runs in VS Code. It brin
 - **Conversation history**: Browse previous conversations, restore them after restarting VS Code, and confirm before deleting them. Sessions are stored in `~/.seekdock`, so uninstalling or reinstalling the extension keeps them; builds up to 0.1.0 stored sessions inside VS Code's extension storage and are migrated automatically on first activation.
 - **Skills**: Type `/` in the input box to search for and select multiple Skills, then send `/name` commands with your message.
 - **Permission modes**: Offers four modes: Read-only, Workspace Write, Full Access, and experimental Auto Review.
+- **TODO actions**: A `// TODO` comment shows an "Implement with DeepSeek via SeekDock" action; clicking it opens the chat and submits a prompt naming the file, line, and comment. Turn it off with `seekdock.todo.enabled`.
 - **Real-time output**: Stop generation while the Agent is running, while keeping responses and reasoning content that have already been displayed.
 - **Personalized settings**: Change your DeepSeek API key and system prompt within the extension, and restore the default prompt when needed.
 

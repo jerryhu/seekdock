@@ -34,6 +34,8 @@ import {
 } from './host/settings-webview-panel.ts';
 import { StreamDeltaBatcher } from './host/stream-delta-batcher.ts';
 import { SystemPromptStore } from './host/system-prompt-store.ts';
+import { TodoCodeLensProvider, TODO_COMMAND_ID } from './host/todo-code-lens.ts';
+import { prepareTodoPrompt } from './host/todo-implement.ts';
 import { createWebviewDocument } from './host/webview-document.ts';
 import { WorkspaceChangeStore } from './host/workspace-change-store.ts';
 import { WorkspaceDiffDocuments } from './host/workspace-diff-documents.ts';
@@ -127,6 +129,8 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 	private view: vscode.WebviewView | undefined;
 	private webviewHandshakeComplete = false;
 	private pendingNewChat = false;
+	/** Prompts handed to the chat before its Webview finished loading. */
+	private readonly pendingPrompts: string[] = [];
 	private settingsPanel: SettingsWebviewPanel | undefined;
 	private runner: HarnessRunner | undefined;
 	private runnerInitialization: Promise<HarnessRunner> | undefined;
@@ -267,6 +271,9 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 			}
 			this.view = undefined;
 			this.webviewHandshakeComplete = false;
+			// Closing the panel before it loaded is a deliberate gesture, so the
+			// queued prompts go with it instead of firing when it is reopened.
+			this.pendingPrompts.length = 0;
 			this.cancelPendingInteractions();
 		});
 
@@ -312,6 +319,24 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 		if (this.view) {
 			void this.view.webview.postMessage({ type: 'focus' });
 		}
+	}
+
+	/**
+	 * Hand a prompt to the chat and let the composer's own send path run it.
+	 *
+	 * The Webview may not exist yet (the sidebar was never opened), so the prompt
+	 * waits for its handshake instead of being dropped. Once the composer has it,
+	 * it either starts a turn or lands in the input box; the host decides neither.
+	 *
+	 * @param prompt - complete prompt text, already built by the caller.
+	 */
+	submitPrompt(prompt: string): void {
+		const text = prompt.trim();
+		if (text.length === 0) {
+			return;
+		}
+		this.pendingPrompts.push(text);
+		void this.deliverPendingPrompts();
 	}
 
 	/** Replace the stored API key and close any runtime using the previous key. */
@@ -428,6 +453,9 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 			case 'ready':
 				this.webviewHandshakeComplete = true;
 				await this.syncWebviewState();
+				// Prompts waiting on the handshake go after the state, so the
+				// composer already knows whether it can start a turn.
+				await this.deliverPendingPrompts();
 				break;
 			case 'newChat':
 				await this.startNewChat();
@@ -2492,6 +2520,22 @@ class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disposable,
 		await this.postChain;
 	}
 
+	/**
+	 * Send the queued prompts once the Webview can accept them.
+	 *
+	 * Queued items are taken all at once: the composer plays the gatekeeper, so a
+	 * second prompt that arrives during a turn ends up in the input box instead of
+	 * waiting here for a handshake that already happened.
+	 */
+	private async deliverPendingPrompts(): Promise<void> {
+		if (!this.webviewHandshakeComplete || this.view === undefined) {
+			return;
+		}
+		for (const prompt of this.pendingPrompts.splice(0)) {
+			await this.postMessage({ type: 'submitPrompt', prompt });
+		}
+	}
+
 	private getHtml(webview: vscode.Webview): string {
 		return createWebviewDocument({
 			extensionUri: this.extensionUri,
@@ -2572,7 +2616,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	);
 
 	// Opening the side bar only takes focusing the view; VS Code reveals a hidden auxiliary bar itself.
-	context.subscriptions.push(vscode.commands.registerCommand('seekdock.openSidebar', async () => {
+	const openSidebar = async (): Promise<void> => {
 		try {
 			await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
 			provider.focusInput();
@@ -2582,7 +2626,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 			await openContainerFallback();
 			openPath = 'containerFallback';
 		}
-	}));
+	};
+	context.subscriptions.push(
+		vscode.commands.registerCommand('seekdock.openSidebar', openSidebar)
+	);
 
 	context.subscriptions.push(vscode.commands.registerCommand('seekdock.newChat', async () => {
 		if (provider.requestNewChat()) {
@@ -2591,6 +2638,34 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		// The view does not exist yet, so open it first and let the queued clear request run.
 		await vscode.commands.executeCommand('seekdock.openSidebar');
 	}));
+
+	const todoLenses = new TodoCodeLensProvider(
+		() => vscode.workspace.getConfiguration('seekdock').get<boolean>('todo.enabled', true)
+	);
+	context.subscriptions.push(
+		todoLenses,
+		vscode.languages.registerCodeLensProvider({ scheme: 'file' }, todoLenses),
+		vscode.workspace.onDidChangeConfiguration(event => {
+			if (event.affectsConfiguration('seekdock.todo.enabled')) {
+				todoLenses.refresh();
+			}
+		}),
+	);
+
+	context.subscriptions.push(vscode.commands.registerCommand(
+		TODO_COMMAND_ID,
+		async (uri: unknown, line: unknown) => {
+			const prompt = await prepareTodoPrompt(uri, line, provider.getLanguage());
+			if (prompt === undefined) {
+				return;
+			}
+			// The prompt waits for the Webview handshake, so opening the view first
+			// only makes the chat appear while that handshake runs.
+			await openSidebar();
+			provider.submitPrompt(prompt);
+			provider.focusInput();
+		}
+	));
 
 	const openSettings = (): void => provider.openSettings();
 	context.subscriptions.push(

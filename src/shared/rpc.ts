@@ -367,6 +367,8 @@ export type HostToWebviewMessage =
 	}
 	| { type: 'error'; requestId: string; message: string }
 	| { type: 'newChat' }
+	/** A prompt the host wants submitted through the composer's own send path. */
+	| { type: 'submitPrompt'; prompt: string }
 	| { type: 'focus' };
 
 /** @returns whether a Webview message matches the host-side RPC contract. */
@@ -578,6 +580,8 @@ export function isHostToWebviewMessage(value: unknown): value is HostToWebviewMe
 		case 'newChat':
 		case 'focus':
 			return true;
+		case 'submitPrompt':
+			return isNonEmptyString(value.prompt);
 		default:
 			return false;
 	}

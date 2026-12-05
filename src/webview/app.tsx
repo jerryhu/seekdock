@@ -37,7 +37,7 @@ import {
 	createTranslator,
 	type Language,
 } from '../shared/i18n/index.ts';
-import { Composer } from './composer.tsx';
+import { Composer, type ComposerPrefill } from './composer.tsx';
 import {
 	detectInitialLanguage,
 	I18nProvider,
@@ -100,6 +100,8 @@ interface UiState {
 	workspaceError?: string;
 	language: Language;
 	showTokenUsage: boolean;
+	/** A host prompt waiting to be placed in the composer because it cannot be sent now. */
+	composerPrefill?: ComposerPrefill;
 }
 
 /** Root chat Webview that coordinates host state, history, and the composer. */
@@ -162,6 +164,10 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 	}>());
 	const configured = useRef(ui.configured);
 	configured.current = ui.configured;
+	// The message listener is registered once, so every host request it dispatches
+	// reaches the handlers of the current render through a ref instead of closing
+	// over the first render's runtime and conversation state.
+	const submitPrompt = useRef<(prompt: string) => void>(() => {});
 	const storedDraft = vscode.getState();
 	const initialDraft = storedDraft?.draft ?? '';
 	const initialSkills = storedDraft?.skills ?? [];
@@ -488,23 +494,32 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 			case 'focus':
 				setFocusToken(value => value + 1);
 				break;
+			case 'submitPrompt':
+				submitPrompt.current(message.prompt);
+				break;
 			default:
 				break;
 		}
 	};
 
-	const send = (text: string): void => {
+	/**
+	 * Start a turn with the given prompt.
+	 *
+	 * @returns whether the turn started; false leaves the text with the caller so
+	 * it can be preserved instead of being dropped.
+	 */
+	const send = (text: string): boolean => {
 		// A workspace switch replaces the runtime; the host queues the prompt
 		// behind that handshake instead of running it on the outgoing process.
 		if (ui.runtimeStatus !== 'ready' && ui.runtimeStatus !== 'initializing') {
-			return;
+			return false;
 		}
 		if (history.activeSessionId === undefined) {
 			setSessionReturnTarget('home');
 		}
 		const requestId = crypto.randomUUID();
 		if (!store.beginRequest(requestId, text)) {
-			return;
+			return false;
 		}
 		setUi(current => ({
 			...current,
@@ -515,6 +530,31 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 		setActiveRequestId(requestId);
 		setConversationOpen(true);
 		vscode.postMessage({ type: 'chat', requestId, text });
+		return true;
+	};
+
+	// A host prompt (the TODO CodeLens action) reuses the composer's own path:
+	// starting a turn when the chat accepts one, otherwise landing in the input
+	// box so the user decides when to send it.
+	submitPrompt.current = (prompt: string): void => {
+		setView('chat');
+		if (send(prompt)) {
+			return;
+		}
+		setUi(current => ({
+			...current,
+			composerPrefill: {
+				text: prompt,
+				nonce: (current.composerPrefill?.nonce ?? 0) + 1,
+			},
+		}));
+		setFocusToken(value => value + 1);
+	};
+
+	// The composer owns the draft, so it reports back once the host prompt is in
+	// its input box; a later remount then no longer re-applies it.
+	const consumePrefill = (): void => {
+		setUi(current => ({ ...current, composerPrefill: undefined }));
 	};
 
 	const selectPermission = (preset: string): void => {
@@ -1023,6 +1063,8 @@ export function App({ store, vscode }: AppProps): JSX.Element {
 					: { workspacePendingId: ui.workspacePendingId })}
 				{...(ui.workspaceError === undefined ? {} : { workspaceError: ui.workspaceError })}
 				onSelectWorkspace={selectWorkspace}
+				{...(ui.composerPrefill === undefined ? {} : { prefill: ui.composerPrefill })}
+				onPrefillConsumed={consumePrefill}
 				onSend={send}
 				onStop={stop}
 				vscode={vscode}

@@ -43,7 +43,8 @@
     "Chat"
   ],
   "activationEvents": [
-    "onView:seekdock.chatView"
+    "onView:seekdock.chatView",
+    "onStartupFinished"
   ],
   "main": "./dist/extension.js",
   "icon": "resources/seekdock-icon.png",
@@ -90,6 +91,11 @@
         "title": "Settings",
         "category": "SeekDock",
         "icon": "$(settings-gear)"
+      },
+      {
+        "command": "seekdock.implementTodo",
+        "title": "Implement TODO with DeepSeek",
+        "category": "SeekDock"
       }
     ],
     "keybindings": [
@@ -103,6 +109,10 @@
       "commandPalette": [
         {
           "command": "seekdock.newChat",
+          "when": "false"
+        },
+        {
+          "command": "seekdock.implementTodo",
           "when": "false"
         }
       ],
@@ -119,6 +129,16 @@
           "group": "navigation"
         }
       ]
+    },
+    "configuration": {
+      "title": "SeekDock",
+      "properties": {
+        "seekdock.todo.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the 'Implement with DeepSeek via SeekDock' action above // TODO comments. Other extensions' code lens actions are not affected."
+        }
+      }
     }
   },
   "scripts": {

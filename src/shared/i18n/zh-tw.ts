@@ -245,6 +245,8 @@ export const zhTw = {
 	hostAddFileDialogTitle: '加入檔案',
 	hostAddFileDialogButton: '加入',
 	hostInvalidModel: '此模型或推理等級目前無法使用。',
+	todoCommandStale: '該行已不再包含 TODO 註解，請重新點擊動作。',
+	todoCommandSaveFailed: 'SeekDock 無法儲存 {file}，已取消該 TODO 請求。',
 	hostBusyModel: '目前回答結束後才能切換模型。',
 	hostBusyWorkspace: '目前回答結束後才能切換工作目錄。',
 	hostWorkspaceSessionActive: '只能在新工作階段中切換工作目錄。',

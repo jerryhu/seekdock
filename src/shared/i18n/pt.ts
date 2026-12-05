@@ -245,6 +245,8 @@ export const pt = {
 	hostAddFileDialogTitle: 'Adicionar arquivos',
 	hostAddFileDialogButton: 'Adicionar',
 	hostInvalidModel: 'Esse modelo ou esforço de raciocínio não está disponível no momento.',
+	todoCommandStale: 'Essa linha não tem mais um comentário TODO. Clique na ação novamente.',
+	todoCommandSaveFailed: 'O SeekDock não conseguiu salvar {file}, então a solicitação do TODO foi cancelada.',
 	hostBusyModel: 'Conclua a resposta atual antes de alterar o modelo.',
 	hostBusyWorkspace: 'Conclua a resposta atual antes de alterar o diretório de trabalho.',
 	hostWorkspaceSessionActive: 'O diretório de trabalho só pode ser alterado em uma nova sessão.',

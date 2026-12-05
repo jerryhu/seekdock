@@ -245,6 +245,8 @@ export const ko = {
 	hostAddFileDialogTitle: '파일 추가',
 	hostAddFileDialogButton: '추가',
 	hostInvalidModel: '해당 모델 또는 추론 수준은 현재 사용할 수 없습니다.',
+	todoCommandStale: '이 줄에는 더 이상 TODO 주석이 없습니다. 작업을 다시 클릭하세요.',
+	todoCommandSaveFailed: '{file}을(를) 저장하지 못해 TODO 요청을 취소했습니다.',
 	hostBusyModel: '현재 응답이 끝난 후 모델을 변경하세요.',
 	hostBusyWorkspace: '현재 응답이 끝난 후 작업 디렉터리를 변경하세요.',
 	hostWorkspaceSessionActive: '새 세션에서만 작업 디렉터리를 변경할 수 있습니다.',

@@ -1,10 +1,11 @@
 import * as assert from 'node:assert';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 
 // You can import and use all API from the 'vscode' module
 // as well as import your extension to test it
 import * as vscode from 'vscode';
 import { resolveDshRuntime } from '../host/dsh-runtime.ts';
+import { TodoCodeLensProvider, TODO_COMMAND_ID } from '../host/todo-code-lens.ts';
 import { sameWorkspacePath } from '../host/workspace-selection.ts';
 import type { WorkspaceOption } from '../shared/workspaces.ts';
 
@@ -136,6 +137,67 @@ suite('Extension Test Suite', () => {
 			commands.includes('seekdock.openSettings'),
 			'open-settings command is not registered'
 		);
+		assert.ok(
+			commands.includes(TODO_COMMAND_ID),
+			'the TODO CodeLens command is not registered'
+		);
+	});
+
+	test('offers the TODO action above leading // TODO comments only', async () => {
+		const extension = vscode.extensions.all.find(
+			item => item.packageJSON?.name === 'seekdock'
+		);
+		await extension?.activate();
+
+		const file = vscode.Uri.joinPath(
+			vscode.Uri.file(tmpdir()),
+			`seekdock-todo-codelens-${Date.now()}.ts`,
+		);
+		await vscode.workspace.fs.writeFile(file, Buffer.from([
+			'// TODO: implement user authentication',
+			'export function login(): void {',
+			'\t// todo add logging',
+			'}',
+			'// TODOLIST is not a marker',
+			'const value = 1; // TODO: trailing comments are not matched',
+		].join('\n'), 'utf8'));
+		try {
+			const document = await vscode.workspace.openTextDocument(file);
+			const provider = new TodoCodeLensProvider();
+			const lenses = provider.provideCodeLenses(document);
+			assert.strictEqual(lenses.length, 2, 'expected one action per leading TODO');
+			const titles = lenses.map(lens => lens.command?.command);
+			assert.deepStrictEqual(titles, [TODO_COMMAND_ID, TODO_COMMAND_ID]);
+			assert.strictEqual(
+				lenses[0].command?.title,
+				'Implement with DeepSeek via SeekDock',
+				'the action does not use the documented title',
+			);
+			assert.deepStrictEqual(
+				lenses.map(lens => lens.range.start.line),
+				[0, 2],
+				'the actions are not anchored to their own lines',
+			);
+			const target = lenses[0].command?.arguments?.[0];
+			assert.ok(target instanceof vscode.Uri, 'the action does not carry its document');
+			assert.strictEqual(target.fsPath, file.fsPath);
+			assert.strictEqual(
+				lenses[1].command?.arguments?.[1],
+				2,
+				'the action does not carry the 0-based editor row',
+			);
+
+			const disabled = new TodoCodeLensProvider(() => false);
+			assert.deepStrictEqual(
+				disabled.provideCodeLenses(document),
+				[],
+				'seekdock.todo.enabled=false must hide the actions',
+			);
+			disabled.dispose();
+			provider.dispose();
+		} finally {
+			await vscode.workspace.fs.delete(file);
+		}
 	});
 
 	test('extension icon and editor title bar icon resources are complete', async () => {

@@ -32,6 +32,13 @@ import { TokenUsageBar } from './token-usage.tsx';
 import type { VsCodeApi } from './vscode-api.ts';
 import { WorkspacePicker } from './workspace-picker.tsx';
 
+/** Text handed to the composer because the caller could not start a turn with it. */
+export interface ComposerPrefill {
+	text: string;
+	/** Bumped per handoff so each request is applied exactly once. */
+	nonce: number;
+}
+
 interface ComposerProps {
 	busy: boolean;
 	cancelling: boolean;
@@ -40,6 +47,9 @@ interface ComposerProps {
 	focusToken: number;
 	initialDraft: string;
 	initialSkills: readonly ComposerSkill[];
+	/** Text a host action wants in the input box because it cannot be sent yet. */
+	prefill?: ComposerPrefill;
+	onPrefillConsumed: () => void;
 	files: readonly ComposerFile[];
 	pickingFiles: boolean;
 	fileSelectionError?: string;
@@ -98,6 +108,8 @@ export function Composer({
 	focusToken,
 	initialDraft,
 	initialSkills,
+	prefill,
+	onPrefillConsumed,
 	files,
 	pickingFiles,
 	fileSelectionError,
@@ -155,6 +167,18 @@ export function Composer({
 	useEffect(() => {
 		input.current?.focus();
 	}, [focusToken]);
+
+	// A host prompt that could not start a turn becomes editable text instead of
+	// being dropped. The draft the user already typed stays in front of it.
+	useEffect(() => {
+		if (prefill === undefined) {
+			return;
+		}
+		setText(current => (current.trim().length === 0
+			? prefill.text
+			: `${current}\n\n${prefill.text}`));
+		onPrefillConsumed();
+	}, [prefill?.nonce]);
 
 	useLayoutEffect(() => {
 		const element = input.current;

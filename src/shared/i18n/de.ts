@@ -245,6 +245,8 @@ export const de = {
 	hostAddFileDialogTitle: 'Dateien hinzufügen',
 	hostAddFileDialogButton: 'Hinzufügen',
 	hostInvalidModel: 'Dieses Modell oder dieser Denkaufwand ist derzeit nicht verfügbar.',
+	todoCommandStale: 'Diese Zeile enthält keinen TODO-Kommentar mehr. Klicke die Aktion erneut an.',
+	todoCommandSaveFailed: 'SeekDock konnte {file} nicht speichern, daher wurde die TODO-Anfrage abgebrochen.',
 	hostBusyModel: 'Beenden Sie die aktuelle Antwort, bevor Sie das Modell ändern.',
 	hostBusyWorkspace: 'Beenden Sie die aktuelle Antwort, bevor Sie das Arbeitsverzeichnis ändern.',
 	hostWorkspaceSessionActive: 'Das Arbeitsverzeichnis lässt sich nur in einer neuen Sitzung ändern.',

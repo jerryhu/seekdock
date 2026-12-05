@@ -597,6 +597,12 @@ suite('RPC contract', () => {
 			requestId: 'request-1',
 			message: 'failed',
 		}));
+		assert.ok(isHostToWebviewMessage({
+			type: 'submitPrompt',
+			prompt: 'Implement the code described by the TODO comment in /repo/src/app.ts:3.',
+		}));
+		assert.ok(!isHostToWebviewMessage({ type: 'submitPrompt', prompt: '' }));
+		assert.ok(!isHostToWebviewMessage({ type: 'submitPrompt', prompt: 3 }));
 	});
 
 	test('validates workspace change requests and responses', () => {
